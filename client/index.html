@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rakṣitavārtā — Secure P2P Chat</title>
+  <link rel="stylesheet" href="css/main.css">
+  <style>
+    body {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background:
+        radial-gradient(ellipse 80% 60% at 10% 10%, rgba(123,47,255,0.18) 0%, transparent 55%),
+        radial-gradient(ellipse 60% 50% at 90% 90%, rgba(0,245,255,0.12) 0%, transparent 55%),
+        #08080f;
+    }
+    .join-card { width: 100%; max-width: 440px; padding: 2.5rem; margin: 1rem; text-align: center; }
+    @media (max-width: 768px) {
+      .join-card { padding: 1.5rem; }
+    }
+    .logo-icon  { font-size: 3rem; margin-bottom: 0.5rem; }
+    .app-name {
+      font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700;
+      background: linear-gradient(90deg, var(--cyan), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .app-tagline { color: var(--muted); font-size: 0.82rem; margin: 0.3rem 0 2rem; }
+    .tabs {
+      display: flex; border: 1px solid var(--border);
+      border-radius: var(--r-sm); overflow: hidden; margin-bottom: 1.5rem;
+    }
+    .tab-btn {
+      flex: 1; padding: 0.6rem; background: transparent; color: var(--muted);
+      font-weight: 600; font-size: 0.85rem; border-radius: 0; transition: all var(--transition);
+    }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(0,245,255,0.15), rgba(123,47,255,0.1));
+      color: var(--cyan);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeUp 0.2s ease; }
+
+    /* Create panel */
+    .code-placeholder {
+      font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700;
+      letter-spacing: 4px; color: rgba(0,245,255,0.25);
+      background: rgba(0,245,255,0.03); border: 1px dashed rgba(0,245,255,0.15);
+      border-radius: var(--r-md); padding: 1rem; margin: 1rem 0;
+      user-select: none;
+    }
+    .room-code-big {
+      font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700;
+      letter-spacing: 4px; color: var(--cyan);
+      background: rgba(0,245,255,0.06); border: 1px dashed rgba(0,245,255,0.3);
+      border-radius: var(--r-md); padding: 1rem; margin: 1rem 0;
+      cursor: pointer; transition: background var(--transition);
+    }
+    .room-code-big:hover { background: rgba(0,245,255,0.12); }
+    .code-hint { font-size: 0.78rem; color: var(--muted); margin-bottom: 1rem; }
+
+    /* Join panel */
+    #join-input {
+      width: 100%; text-align: center; font-family: var(--font-mono);
+      font-size: 1.2rem; font-weight: 700; letter-spacing: 4px;
+      text-transform: uppercase; margin-bottom: 1rem; padding: 0.75rem;
+    }
+    #join-input::placeholder { opacity: 0.3; }
+    .connect-btn { width: 100%; padding: 0.85rem; font-size: 0.95rem; font-weight: 700; margin-top: 0.25rem; }
+    .security-badges { display: flex; gap: 0.5rem; justify-content: center; flex-wrap: wrap; margin-top: 1.75rem; }
+    .badge {
+      font-size: 0.7rem; padding: 0.25rem 0.6rem; border-radius: 99px;
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--muted);
+    }
+    #status-msg { margin-top: 1rem; font-size: 0.82rem; min-height: 1.4em; color: var(--muted); }
+    #status-msg.err { color: var(--red); }
+    #status-msg.ok  { color: var(--green); }
+  </style>
+</head>
+<body>
+  <div class="join-card glass">
+    <div class="logo-icon">🔒</div>
+    <div class="app-name">Rakṣitavārtā</div>
+    <p class="app-tagline">Zero-server P2P · E2E Encrypted · No accounts · No traces</p>
+
+    <div class="tabs">
+      <!-- JOIN is the default landing tab -->
+      <button class="tab-btn"        id="tab-create" onclick="switchTab('create')">Create Room</button>
+      <button class="tab-btn active" id="tab-join"   onclick="switchTab('join')">Join Room</button>
+    </div>
+
+    <!-- Create tab -->
+    <div class="tab-panel" id="panel-create">
+      <p class="code-hint" id="code-hint-text">Click below to generate your room code</p>
+      <!-- Placeholder shown before code is generated -->
+      <div class="code-placeholder" id="code-placeholder">· · · · · · · · · · · ·</div>
+      <!-- Actual code shown after generation -->
+      <div class="room-code-big" id="room-code-display" style="display:none" title="Click to copy"></div>
+      <p class="code-hint" id="copy-hint" style="display:none">Click code to copy</p>
+      <button class="connect-btn btn-primary" id="create-connect-btn" onclick="startCreate()">
+        Generate Code &amp; Start Waiting
+      </button>
+    </div>
+
+    <!-- Join tab (default) -->
+    <div class="tab-panel active" id="panel-join">
+      <input id="join-input" type="text" maxlength="12" placeholder="XXXXXXXXXXXX"
+             autocomplete="off" spellcheck="false">
+      <button class="connect-btn btn-primary" id="join-btn" onclick="joinRoom()">Connect Securely</button>
+    </div>
+
+    <div id="status-msg"></div>
+
+    <div class="security-badges">
+      <span class="badge">🔗 WebRTC P2P</span>
+      <span class="badge">🔑 ECDH + AES-GCM</span>
+      <span class="badge">🧹 Zero disk writes</span>
+      <span class="badge">👤 No accounts</span>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    function genCode() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(12)))
+        .map(b => CHARS[b % CHARS.length]).join('');
+    }
+
+    function setStatus(msg, type = '') {
+      const el = document.getElementById('status-msg');
+      el.textContent = msg; el.className = type;
+    }
+
+    function switchTab(tab) {
+      ['create','join'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('active', t === tab);
+        document.getElementById(`panel-${t}`).classList.toggle('active', t === tab);
+      });
+      setStatus('');
+    }
+
+    function launchChat(roomId, isInitiator, sock) {
+      sock.disconnect();
+      sessionStorage.setItem('rv_session', JSON.stringify({
+        roomId, isInitiator, peerId: crypto.randomUUID().slice(0, 8)
+      }));
+      window.location.href = '/chat.html';
+    }
+
+    // ── INPUT SANITISER ──────────────────────────────────────────────────────
+    document.getElementById('join-input').addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
+    });
+    document.getElementById('join-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') joinRoom();
+    });
+
+    // ── CREATE ROOM FLOW ─────────────────────────────────────────────────────
+    // Room code is ONLY generated when the user clicks the button.
+    // No socket is created until that point.
+    let generatedCode = null;
+    let createStarted = false;
+
+    function startCreate() {
+      if (createStarted) return;
+      createStarted = true;
+
+      // Generate and reveal room code NOW
+      generatedCode = genCode();
+      document.getElementById('code-placeholder').style.display = 'none';
+      const codeEl = document.getElementById('room-code-display');
+      codeEl.textContent = generatedCode;
+      codeEl.style.display = 'block';
+      document.getElementById('copy-hint').style.display = 'block';
+      document.getElementById('code-hint-text').textContent = 'Share this code with your peer';
+
+      codeEl.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(generatedCode).catch(() => {});
+        document.getElementById('copy-hint').textContent = '✓ Copied!';
+        setTimeout(() => document.getElementById('copy-hint').textContent = 'Click to copy', 2000);
+      });
+
+      const btn = document.getElementById('create-connect-btn');
+      btn.disabled = true;
+      btn.textContent = '⟳ Connecting to server…';
+      setStatus('⟳ Connecting…');
+
+      const sock = io();
+
+      sock.on('connect_error', () => {
+        setStatus('Cannot reach signaling server', 'err');
+        btn.disabled = false; btn.textContent = 'Generate Code & Start Waiting';
+        createStarted = false;
+      });
+
+      sock.on('connect', () => {
+        sock.emit('join-room', generatedCode);
+      });
+
+      sock.on('room-joined', ({ peerCount }) => {
+        if (peerCount === 1) {
+          // We are alone — waiting for the joiner
+          btn.textContent = '⟳ Waiting for peer…';
+          setStatus('✓ Room live — share the code above', 'ok');
+        } else if (peerCount === 2) {
+          // Joiner was already in the room before us
+          // We joined second → we are the WebRTC offer-sender (initiator)
+          setStatus('✓ Peer found! Launching encrypted session…', 'ok');
+          launchChat(generatedCode, true, sock);
+        }
+      });
+
+      // Joiner arrived AFTER us → we are the answerer (non-initiator)
+      sock.on('peer-joined', () => {
+        setStatus('✓ Peer arrived! Launching encrypted session…', 'ok');
+        launchChat(generatedCode, false, sock);
+      });
+
+      sock.on('room-full', () => setStatus('Room is already full', 'err'));
+    }
+
+    // ── JOIN ROOM FLOW ────────────────────────────────────────────────────────
+    // Rule: whoever joins the signaling room SECOND sends the WebRTC offer.
+    // peerCount === 2 → creator was first, we are second → we send offer (initiator)
+    // peerCount === 1 → we joined first, wait for creator →
+    //   when creator joins, server sends peer-joined to us → we are answerer (non-initiator)
+    function joinRoom() {
+      const code = document.getElementById('join-input').value.trim().toUpperCase();
+      if (code.length !== 12) {
+        setStatus('Enter the full 12-character room code', 'err'); return;
+      }
+
+      const btn = document.getElementById('join-btn');
+      btn.disabled = true; btn.textContent = '⟳ Connecting…';
+      setStatus('⟳ Reaching signaling server…');
+
+      const sock = io();
+      let launched = false;
+
+      sock.on('connect', () => {
+        setStatus('⟳ Joining room…');
+        sock.emit('join-room', code);
+      });
+
+      sock.on('room-joined', ({ peerCount }) => {
+        if (peerCount === 2) {
+          // Creator was already waiting → we joined second → we send the WebRTC offer
+          if (launched) return; launched = true;
+          setStatus('✓ Peer found! Launching encrypted session…', 'ok');
+          launchChat(code, true, sock);
+        } else {
+          // peerCount === 1: we are the first in the room.
+          // Wait for the creator to click "Start Waiting" and join.
+          setStatus('⟳ Waiting for room creator to start their session…');
+          btn.textContent = '⟳ Waiting for peer…';
+
+          // Timeout safety: 60 seconds
+          const giveUp = setTimeout(() => {
+            if (!launched) {
+              setStatus('Timed out. Make sure the creator clicked "Start Waiting for Peer".', 'err');
+              sock.disconnect(); btn.disabled = false; btn.textContent = 'Connect Securely';
+            }
+          }, 60000);
+
+          // Creator just joined → server fires peer-joined to us (we were first)
+          // We are the answerer (non-initiator)
+          sock.once('peer-joined', () => {
+            if (launched) return; launched = true;
+            clearTimeout(giveUp);
+            setStatus('✓ Creator joined! Launching encrypted session…', 'ok');
+            launchChat(code, false, sock);
+          });
+        }
+      });
+
+      sock.on('room-full', () => {
+        setStatus('This room is already full', 'err');
+        btn.disabled = false; btn.textContent = 'Connect Securely'; sock.disconnect();
+      });
+      sock.on('connect_error', () => {
+        setStatus('Cannot reach signaling server', 'err');
+        btn.disabled = false; btn.textContent = 'Connect Securely';
+      });
+    }
+  </script>
+</body>
+</html>
